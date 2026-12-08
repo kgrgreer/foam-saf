@@ -87,9 +87,7 @@ SAF is added to a build with one of two deployment journal sets:
    SAF defaults to **enabled** for every `EasyDAO` CSpec. Disable it per DAO
    with `.setSaf(false)`.
 
-> With `saf-all`, remember to `.setSaf(false)` on DAOs that must never forward —
-> for example `localLogMessageDAO`, which deadlocks at boot if its own log
-> writes go through SAF.
+> With `saf-all`, remember to `.setSaf(false)` on DAOs that must never forward.
 
 ### Forwarding only some objects — `safBroadcastPredicate`
 
@@ -105,9 +103,8 @@ empty (the default) forwards everything, so existing SAF DAOs are unchanged.
   "severity == foam.log.LogLevel.WARN || severity == foam.log.LogLevel.ERROR")
 ```
 
-This is the real first use: a log DAO whose rows are `LogMessage`s, where only
-`WARN` and `ERROR` messages are forwarded to the monitor and `DEBUG`/`INFO` stay
-local.
+foam3's `localLogMessageDAO` uses `"severity != foam.log.LogLevel.DEBUG"`, so
+`DEBUG` messages stay local and the rest are forwarded to the monitor.
 
 **The predicate is evaluated against one object at a time.** This is the
 single-object form of FScript, **not** the rule form — there is no `o`/`n`
@@ -476,13 +473,14 @@ at 1. The SAF receiver writes a forwarded row straight to the terminal MDAO
 | Technique | Example | How it stays unique |
 |-----------|---------|---------------------|
 | `setFuid(true)` | `eventRecordDAO`, `analyticEventDAO` | FUID embeds a per-instance machine id (`UIDGenerator`), so two instances never generate the same id. |
-| Composite id including the host | `Alarm` → `ids: ['name', 'hostname']` | The same alarm name from two hosts are two distinct rows. |
+| Composite id including the host | `Alarm` → `ids: ['name', 'hostname']`; `LogMessage` → `ids: ['hostname', 'lid']` | The same alarm name, or the same `lid`, from two hosts are two distinct rows. `LogMessage.hostname` is the health id (`hostname:appName`) that `HealthHeartbeatMonitor.start()` sets; messages logged before it starts keep the plain hostname. |
 | `setGuid(true)` | — | Random GUID per row. |
 
 `setSeqNo`, `setGuid` and `setFuid` are mutually exclusive on `EasyDAO`. A
 SeqNo DAO that is **not** SAF-forwarded is fine (e.g. `monitoringReportDAO` uses
 `setSeqNo(true)` but no SAF). The rule is specifically: **never forward a
-`setSeqNo(true)` DAO into a shared receiver.**
+`setSeqNo(true)` DAO into a shared receiver unless its id also includes the
+host**, as `LogMessage` does.
 
 ---
 
@@ -520,9 +518,11 @@ SAF failures are usually quiet: data just doesn't arrive. Work down this list.
 4. **Receiver logs `DAO not found`.** The target DAO's innermost store could not
    be reached via `LAST_CMD` — e.g. a partitioned DAO that does not answer it.
 
-5. **Boot hangs.** A DAO used for logging must not be SAF-enabled: a log written
-   during boot re-enters the log journal under its own lock and deadlocks. Keep
-   `setSaf(false)` on the log DAO.
+5. **Boot hangs.** A DAO built while `logger` is being built must not replay a
+   journal that needs another service: the replay thread waits for the `logger`
+   lock that boot holds. `setFuid(true)` on `localLogMessageDAO` does exactly this
+   through `fuidKeyDAO`, which is why that DAO numbers rows with `setSeqNo` on
+   `lid`.
 
 6. **Rows overwrite each other on the monitor.** A forwarded DAO uses
    `setSeqNo(true)`; per-instance counters collide. Use FUID or a host-qualified
