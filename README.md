@@ -35,6 +35,7 @@ Recommended deployments:
 * [Health heartbeat and delivery modes](#health-heartbeat-and-delivery-modes)
 * [The receive path](#the-receive-path)
 * [PULSE — Platform Usage, Logs, and System Events](#pulse--platform-usage-logs-and-system-events)
+  * [Forwarding log messages](#forwarding-log-messages)
   * [Caveat: DAOs that use SeqNo for ids](#caveat-daos-that-use-seqno-for-ids)
 * [Troubleshooting — nothing is forwarding](#troubleshooting--nothing-is-forwarding)
 * [Zero-downtime upgrades](#zero-downtime-upgrades)
@@ -103,8 +104,9 @@ empty (the default) forwards everything, so existing SAF DAOs are unchanged.
   "severity == foam.log.LogLevel.WARN || severity == foam.log.LogLevel.ERROR")
 ```
 
-foam3's `localLogMessageDAO` uses `"severity != foam.log.LogLevel.DEBUG"`, so
-`DEBUG` messages stay local and the rest are forwarded to the monitor.
+The log DAO in [Forwarding log messages](#forwarding-log-messages) uses
+`"severity != foam.log.LogLevel.DEBUG"`, so `DEBUG` messages stay local and the
+rest are forwarded to the monitor.
 
 **The predicate is evaluated against one object at a time.** This is the
 single-object form of FScript, **not** the rule form — there is no `o`/`n`
@@ -436,6 +438,66 @@ The DAOs enabled for SAF are the monitoring DAOs — e.g. `eventRecordDAO`,
 `localAlarmDAO` and `analyticEventDAO`. Their models implement `HealthAware`
 (via `pulse-common/HealthAwareRefines.js`).
 
+### Forwarding log messages
+
+Log messages can be forwarded only from a log DAO that writes to stdout/stderr
+and memory, **not to a file journal**. foam3's own `localLogMessageDAO` writes
+`../logs/logs` through `LoggerJDAO`, so it keeps `setSaf(false)`.
+
+**Why a file journal deadlocks.** `LoggerJournal.put` holds the journal's lock
+while the rest of the put runs, and with SAF on that includes
+`SAFBroadcastDAO.broadcast`. The first broadcast builds `threadPool`, and
+`ThreadPoolAgency.start` logs as it starts. That log message goes back into
+`LoggerJournal.put` on the same thread and waits for the lock the thread already
+holds, so boot never finishes. Any service that logs while SAF builds it does the
+same.
+
+**How to forward them.** The application overrides `localLogMessageDAO` so the
+chain ends at the MDAO, with no `LoggerJDAO`, and turns SAF on there (ptv3 does
+this in `journals/services.jrl`):
+
+```java
+mdao = new foam.dao.MDAO(foam.core.logger.LogMessage.getOwnClassInfo());
+return new foam.dao.EasyDAO.Builder(x)
+  .setOf(foam.core.logger.LogMessage.getOwnClassInfo())
+  .setAuthorize(false)
+  .setCluster(false)
+  .setEnableInterfaceDecorators(false)
+  .setMdao(mdao)
+  .setRuler(false)
+  .setSaf(true)
+  .setSafBroadcastPredicate("severity != foam.log.LogLevel.DEBUG")
+  .setDecorator(new foam.core.logger.RepeatLogMessageDAO.Builder(x)
+    .setDelegate(new foam.core.logger.LogMessageDAO.Builder(x)
+      .setDelegate(new foam.core.logger.StdoutLoggerDAO.Builder(x)
+        .setDelegate(new foam.dao.FixedSizeDAO.Builder(x)
+          .setComparator(foam.mlang.MLang.DESC(foam.core.logger.LogMessage.CREATED))
+          .setSize(100000)
+          .setDelegate(mdao)   // not LoggerJDAO
+        .build())
+      .build())
+    .build())
+  .build())
+.build();
+```
+
+What keeps forwarded messages apart and the boot safe:
+
+* **The id is `['hostname', 'created', 'seq']`.** `LogMessageDAO` stamps `created`
+  and `seq` (a counter since start) on every put, so no two messages share an id,
+  even after a restart. Do not add `setSeqNo`, `setFuid` or `setGuid`.
+* **`hostname` is the health id** (`hostname:appName`), which
+  `HealthHeartbeatMonitor.start()` sets on the log DAO's `LogMessageDAO`.
+  Messages logged before it starts keep the plain hostname.
+* **No FUID.** `setFuid(true)` builds `fuidKeyDAO` while `logger` is being built,
+  which hangs boot (see troubleshooting item 5).
+* **Code on the SAF path logs through `StdoutLogger`,** never `Loggers.logger`
+  (for example `HealthSupport`'s "Health not found"). A message logged there would
+  be forwarded, and its forward would log again.
+* **On the monitor, received messages are not capped.** The receiver writes below
+  the `FixedSizeDAO` (see [The receive path](#the-receive-path)), so they stay
+  until the monitor restarts.
+
 ### Distinguishing clients on the monitor
 
 Because every client forwards into the *same* server DAO, the server needs to
@@ -473,14 +535,14 @@ at 1. The SAF receiver writes a forwarded row straight to the terminal MDAO
 | Technique | Example | How it stays unique |
 |-----------|---------|---------------------|
 | `setFuid(true)` | `eventRecordDAO`, `analyticEventDAO` | FUID embeds a per-instance machine id (`UIDGenerator`), so two instances never generate the same id. |
-| Composite id including the host | `Alarm` → `ids: ['name', 'hostname']`; `LogMessage` → `ids: ['hostname', 'lid']` | The same alarm name, or the same `lid`, from two hosts are two distinct rows. `LogMessage.hostname` is the health id (`hostname:appName`) that `HealthHeartbeatMonitor.start()` sets; messages logged before it starts keep the plain hostname. |
+| Composite id including the host | `Alarm` → `ids: ['name', 'hostname']`; `LogMessage` → `ids: ['hostname', 'created', 'seq']` | The same alarm name, or the same log time, from two hosts are two distinct rows. `LogMessageDAO` stamps `created` and `seq` (a counter since start), so a restart never reuses an id. `LogMessage.hostname` is the health id (`hostname:appName`) that `HealthHeartbeatMonitor.start()` sets; messages logged before it starts keep the plain hostname. |
 | `setGuid(true)` | — | Random GUID per row. |
 
 `setSeqNo`, `setGuid` and `setFuid` are mutually exclusive on `EasyDAO`. A
 SeqNo DAO that is **not** SAF-forwarded is fine (e.g. `monitoringReportDAO` uses
 `setSeqNo(true)` but no SAF). The rule is specifically: **never forward a
 `setSeqNo(true)` DAO into a shared receiver unless its id also includes the
-host**, as `LogMessage` does.
+host**.
 
 ---
 
@@ -518,11 +580,14 @@ SAF failures are usually quiet: data just doesn't arrive. Work down this list.
 4. **Receiver logs `DAO not found`.** The target DAO's innermost store could not
    be reached via `LAST_CMD` — e.g. a partitioned DAO that does not answer it.
 
-5. **Boot hangs.** A DAO built while `logger` is being built must not replay a
-   journal that needs another service: the replay thread waits for the `logger`
-   lock that boot holds. `setFuid(true)` on `localLogMessageDAO` does exactly this
-   through `fuidKeyDAO`, which is why that DAO numbers rows with `setSeqNo` on
-   `lid`.
+5. **Boot hangs.** Two causes, both on the log DAO:
+   - SAF on a log DAO that writes a file journal. A log written while SAF builds
+     a service re-enters the journal's lock. Forward logs only from a log DAO with
+     no file journal; see [Forwarding log messages](#forwarding-log-messages).
+   - A DAO built while `logger` is being built that replays a journal needing
+     another service: the replay thread waits for the `logger` lock that boot
+     holds. `setFuid(true)` on `localLogMessageDAO` does this through
+     `fuidKeyDAO`.
 
 6. **Rows overwrite each other on the monitor.** A forwarded DAO uses
    `setSeqNo(true)`; per-instance counters collide. Use FUID or a host-qualified
