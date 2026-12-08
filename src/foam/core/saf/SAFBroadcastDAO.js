@@ -105,6 +105,12 @@ NOTE: This is incompatible with DAOs using SeqNo.`,
       name: 'broadcast',
       args: 'Context x, FObject obj, DOP dop',
       javaCode: `
+      // Check Health here, at put time: the store itself runs later on the thread pool.
+      Health local = ((HealthSupport) x.get("healthSupport")).getLocalHealth(x);
+      if ( local == null ||
+           ( local.getStatus() != HealthStatus.UP &&
+             local.getStatus() != HealthStatus.DRAIN ) ) return;
+
       final SAFManager safManager = (SAFManager) x.get("safManager");
       final List<DAO> clients = (List<DAO>) safManager.getBroadcastClients(x);
 
