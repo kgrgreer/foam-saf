@@ -1,0 +1,34 @@
+p({
+  "class":"foam.core.menu.Menu",
+  "id":"pulseOm5m",
+  "label":"PULSE OM - 5 Minute",
+  keywords: ["pulse", "analytic", "om", "operation", "measure", "minute"],
+  "handler":{
+    "class":"foam.core.menu.DAOMenu2",
+    "config":{
+      "class":"foam.comics.v2.DAOControllerConfig",
+      "daoKey":"pulseOm5MinuteDAO"
+    }
+  },
+  "parent":"analytics"
+})
+
+p({
+  "class":"foam.core.menu.Menu",
+  "id":"pulsePm",
+  "label":"PULSE Performance",
+  keywords: ["pulse", "analytics", "pm", "performance"],
+  "handler":{
+    "class":"foam.core.menu.DAOMenu2",
+    "config":{
+      "class":"foam.comics.v2.DAOControllerConfig",
+      "browseTitle":"PULSE Performance",
+      "createPredicate":{"class":"foam.mlang.predicate.False"},
+      "daoKey":"pulsePMDAO",
+      "summaryView":{
+        "class":"foam.core.saf.pulse.PulsePMTableView"
+      }
+    }
+  },
+  "parent":"analytics"
+})

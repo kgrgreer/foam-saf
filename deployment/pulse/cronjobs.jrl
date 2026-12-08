@@ -1,0 +1,17 @@
+p({
+  "class":"foam.core.cron.Cron",
+  "id":"pulsePMForward",
+  "description":"Puts this instance's PM totals for the last interval into pulsePMDAO for SAF to forward to the monitor.",
+  "enabled":true,
+  "clusterable":false,
+  "schedule":{
+    "class":"foam.core.cron.IntervalSchedule",
+    "duration":{
+      "class":"foam.core.cron.TimeHMS",
+      "minute":5
+    }
+  },
+  "code":"""
+    x.get("pmLogger").forward(x);
+  """
+})
