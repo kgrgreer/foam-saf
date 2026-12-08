@@ -145,6 +145,7 @@ If -1, no using timeWindow`,
           @Override
           public void execute(X x) {
             while ( true ) {
+              boolean destinationDown = false;
               if ( queue.size() > 0 ) {
                 if ( support.getVerbose() ) StdoutLogger.instance().debug("SAFManager,forwarder,queue",queue.size());
                 if ( queue.peek().getScheduledTime() <= System.currentTimeMillis() ) {
@@ -199,10 +200,13 @@ If -1, no using timeWindow`,
                         }
                       }
                     });
+                  } else {
+                    destinationDown = true;
                   }
                 }
                 if ( queue.size() > 0 ) {
-                  long waitTime = queue.peek().getScheduledTime() - System.currentTimeMillis();
+                  // A due entry whose destination is down would otherwise be retried at once, forever.
+                  long waitTime = destinationDown ? 2000 : queue.peek().getScheduledTime() - System.currentTimeMillis();
                   if ( waitTime > 0 ) {
                     lock_.lock();
                     try {
