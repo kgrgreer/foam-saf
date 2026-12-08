@@ -17,17 +17,25 @@ foam.CLASS({
   javaImports: [
     'foam.core.analytics.Candlestick',
     'foam.core.app.Health',
-    'foam.dao.DAO'
+    'foam.dao.DAO',
+    'foam.lang.ContextAgent',
+    'foam.lang.X'
   ],
 
   methods: [
     {
       name: 'applyAction',
       javaCode: `
-        PulseCandlestick c = new PulseCandlestick();
-        c.copyFrom((Candlestick) obj);
-        c.setHealth(((Health) x.get("Health")).getId().toSummary());
-        ((DAO) x.get("pulseOm5MinuteDAO")).inX(x).put(c);
+        // A rule's x is read-only, so the copy goes through the agency with the ruler's context.
+        agency.submit(x, new ContextAgent() {
+          @Override
+          public void execute(X x) {
+            PulseCandlestick c = new PulseCandlestick();
+            c.copyFrom((Candlestick) obj);
+            c.setHealth(((Health) x.get("Health")).getId().toSummary());
+            ((DAO) ruler.getX().get("pulseOm5MinuteDAO")).put(c);
+          }
+        }, "PulseOMRuleAction");
       `
     }
   ]
