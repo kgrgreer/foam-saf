@@ -1,0 +1,49 @@
+// Folds each PM into a second set of totals as well, which the pulsePMForward
+// cron sends and clears; pmInfoDAO still shows the totals since start.
+p({
+  "class":"foam.core.boot.CSpec",
+  "name":"pmLogger",
+  "serviceClass":"foam.core.saf.pulse.PulsePMLogger"
+})
+
+// In memory only. On the monitor, SAF writes received rows below the
+// FixedSizeDAO (SAFBroadcastReceiverDAO uses LAST_CMD), so the size limit only
+// bounds an instance's own copies.
+p({
+  "class":"foam.core.boot.CSpec",
+  "name":"pulseOm5MinuteDAO",
+  "serve":true,
+  "serviceScript":"""
+    return new foam.dao.EasyDAO.Builder(x)
+      .setOf(foam.core.saf.pulse.PulseCandlestick.getOwnClassInfo())
+      .setCluster(false)
+      .setSaf(true)
+      .setFixedSize(new foam.dao.FixedSizeDAO.Builder(x)
+        .setComparator(foam.mlang.MLang.DESC(foam.core.saf.pulse.PulseCandlestick.CLOSE_TIME))
+        .setSize(100000)
+        .build())
+      .setOrder(new foam.mlang.order.Comparator[] { foam.mlang.MLang.DESC(foam.core.saf.pulse.PulseCandlestick.CLOSE_TIME) })
+      .build();
+  """,
+  "client":"""{"of":"foam.core.saf.pulse.PulseCandlestick"}"""
+})
+
+p({
+  "class":"foam.core.boot.CSpec",
+  "name":"pulsePMDAO",
+  "serve":true,
+  "serviceScript":"""
+    return new foam.dao.EasyDAO.Builder(x)
+      .setOf(foam.core.saf.pulse.PulsePMInfo.getOwnClassInfo())
+      .setCluster(false)
+      .setSaf(true)
+      .setPm(false)
+      .setFixedSize(new foam.dao.FixedSizeDAO.Builder(x)
+        .setComparator(foam.mlang.MLang.DESC(foam.core.saf.pulse.PulsePMInfo.CLOSE_TIME))
+        .setSize(100000)
+        .build())
+      .setOrder(new foam.mlang.order.Comparator[] { foam.mlang.MLang.DESC(foam.core.saf.pulse.PulsePMInfo.CLOSE_TIME) })
+      .build();
+  """,
+  "client":"""{"of":"foam.core.saf.pulse.PulsePMInfo"}"""
+})

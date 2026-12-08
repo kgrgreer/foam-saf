@@ -36,6 +36,7 @@ Recommended deployments:
 * [The receive path](#the-receive-path)
 * [PULSE — Platform Usage, Logs, and System Events](#pulse--platform-usage-logs-and-system-events)
   * [Forwarding log messages](#forwarding-log-messages)
+  * [OMs and PMs](#oms-and-pms)
   * [Caveat: DAOs that use SeqNo for ids](#caveat-daos-that-use-seqno-for-ids)
 * [Troubleshooting — nothing is forwarding](#troubleshooting--nothing-is-forwarding)
 * [Zero-downtime upgrades](#zero-downtime-upgrades)
@@ -497,6 +498,52 @@ What keeps forwarded messages apart and the boot safe:
 * **On the monitor, received messages are not capped.** The receiver writes below
   the `FixedSizeDAO` (see [The receive path](#the-receive-path)), so they stay
   until the monitor restarts.
+
+### OMs and PMs
+
+`deployment/pulse` (include it from both the client and the server) forwards
+OMs and PMs every 5 minutes. The monitor keeps them in memory only.
+
+* **OMs.** The rule `pulse-om-5-minute-forward` copies each 5 minute
+  candlestick that `om5MinuteReduce` puts into `localOm5MinuteDAO` into
+  `pulseOm5MinuteDAO` as a `PulseCandlestick`. Its id includes `health`, so the
+  same OM from two clients stays two rows. A bucket the cron puts again replaces
+  the earlier copy.
+* **PMs.** `pmLogger` becomes `PulsePMLogger`, which also folds every PM into a
+  second set of totals. The `pulsePMForward` cron puts those into `pulsePMDAO`
+  as `PulsePMInfo` rows and clears them, so count, total, min and max cover one
+  interval. `pmInfoDAO` still shows the totals since start.
+
+The OM key and the PM name are not unique across clients, which is why these
+copies carry `health` in their id rather than forwarding the OM and PM DAOs
+themselves. `FixedSizeDAO` bounds each instance's own copies; on the monitor
+SAF writes received rows below it, so their number is not bounded.
+
+Both appear under Analytics as **PULSE OM - 5 Minute** and **PULSE
+Performance**, filterable by `health`. Clear and Clear All on the PM view remove
+the rows shown (Clear All honours the filter), not `pmInfoDAO`.
+
+#### Permissions
+
+A user with `*` (admin) needs nothing more. Any other role on the monitor needs:
+
+| To | OM view | PM view |
+|----|---------|---------|
+| See the menu | `menu.read.pulseOm5m` | `menu.read.pulsePm` |
+| Reach the DAO | `service.pulseOm5MinuteDAO` | `service.pulsePMDAO` |
+| Read rows | `pulsecandlestick.read.*` | `pulsepminfo.read.*` |
+| See and filter by `health` | `pulsecandlestick.ro.health` | `pulsepminfo.ro.health` |
+| Clear / Clear All | — | `pulsepminfo.remove.*` |
+
+* The row permissions use the DAO's default prefix, the model's simple name in
+  lower case (`EasyDAO.permissionPrefix`, checked by `StandardAuthorizer`).
+* `health` comes from `HealthAware`, which sets `readPermissionRequired`.
+  Without `.ro.health` (or `.rw.health`) the server strips the field from every
+  row (`PermissionedPropertyDAO`) and the filter bar leaves it out
+  (`FilterView.filterPropertiesByReadPermission`), so rows from all clients look
+  alike.
+* The rule, the cron and the SAF receiver write as the system, so forwarding
+  needs no grants.
 
 ### Distinguishing clients on the monitor
 
