@@ -344,6 +344,11 @@ not), so an instance would never record its own health, and a monitor whose only
   `DIRECT` here), distinct from `mode` (the application runtime Mode), so an
   operator can confirm the mode without reading the logs or `services.0`.
 
+Each peer is polled at its own web port: its `SAFConfig` `port` less the
+`SocketServer` offset in `ports.jrl` (8313 → 8310), or this instance's web port
+when `port` is unset. So `DIRECT` also works for several instances on one host,
+opted in with `-J../foam-saf/deployment/direct`.
+
 Because a client makes a real HTTPS request to each peer, a peer's address
 (DNS/IP, from `hosts.jrl` or DNS) must be reachable instance-to-instance and
 match the cert — in AWS, the **internal (behind-LB) address**, not the public

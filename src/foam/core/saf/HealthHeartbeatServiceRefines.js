@@ -12,8 +12,8 @@ foam.CLASS({
   documentation: `Supplies the DIRECT-mode heartbeat peers from the SAF
     configuration. foam.core.app.HealthHeartbeatService.getPeers returns an
     empty list in foam3 core, since core knows nothing about SAF; this
-    refinement returns one InetSocketAddress per enabled SAFConfig other than
-    this instance, so a DIRECT (unicast) heartbeat reaches exactly the peers
+    refinement returns one InetSocketAddress (host:webPort) per enabled
+    SAFConfig other than this instance, so a DIRECT (unicast) heartbeat reaches exactly the peers
     this instance already forwards SAF entries to. DIRECT is for environments
     such as AWS where multicast (BROADCAST / LOOPBACK) is unavailable.`,
 
@@ -46,9 +46,10 @@ foam.CLASS({
         if ( self == null ) return peers;
 
         final DAO hostDAO = (DAO) x.get("hostDAO");
-        // The heartbeat listens on the shared Health port, not the SAFConfig's
-        // SAF socket port, so every peer is reached at getPort() (e.g. 52241).
-        final int port = getPort();
+        // A peer's web port is its SAF socket port less the SocketServer offset
+        // (ports.jrl), so instances on one host with different ports are told apart.
+        final int httpPort   = foam.net.Port.get(x, "http");
+        final int socketPort = foam.net.Port.get(x, "SocketServer");
 
         ((DAO) x.get("safConfigDAO"))
           .where(AND(
@@ -64,7 +65,8 @@ foam.CLASS({
               String address = c.getId();
               Host host = hostDAO != null ? (Host) hostDAO.find(address) : null;
               if ( host != null ) address = host.getAddress();
-              peers.add(new InetSocketAddress(address, port));
+              int webPort = c.getPort() == 0 ? httpPort : c.getPort() - ( socketPort - httpPort );
+              peers.add(new InetSocketAddress(address, webPort));
             }
           });
 
