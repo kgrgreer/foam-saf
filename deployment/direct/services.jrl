@@ -1,0 +1,15 @@
+// DIRECT heartbeat: no multicast; HealthHeartbeatMonitor polls each SAF peer's
+// /service/health over HTTPS at that peer's own web port. Opt in with
+//   -J../foam-saf/deployment/direct
+// CSpec.service replaces rather than merges, so multicastAddress and port are
+// restated from the base healthHeartbeatService CSpec.
+p({
+  "class":"foam.core.boot.CSpec",
+  "name":"healthHeartbeatService",
+  "service":{
+    "class":"foam.core.app.HealthHeartbeatService",
+    "multicastAddress":"230.22.41.0",
+    "port":52241,
+    "mode":"DIRECT"
+  }
+})
