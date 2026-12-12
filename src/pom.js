@@ -7,6 +7,7 @@
 foam.POM({
   name: "src",
   projects: [
-    { name: "foam/core/saf/pom" }
+    { name: "foam/core/saf/pom" },
+    { name: "foam/core/saf/pulse/pom" }
   ]
 });
