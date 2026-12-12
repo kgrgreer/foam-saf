@@ -488,9 +488,10 @@ return new foam.dao.EasyDAO.Builder(x)
 
 What keeps forwarded messages apart and the boot safe:
 
-* **The id is a GUID.** `LogMessage.id` is set to a random GUID when the message
-  is created, so no two messages share an id, across instances or restarts. Do not
-  add `setSeqNo`, `setFuid` or `setGuid`.
+* **The id is an AUID.** `LogMessage.id` is set from an `AUIDGenerator` when the
+  message is created. The AUID holds the second, a counter and the instance's
+  machine id, so give each instance a distinct `MACHINE_ID` (or hostname, whose
+  hash is used when it is unset). Do not add `setSeqNo`, `setFuid` or `setGuid`.
 * **`hostname` says which instance sent it.** It is the health id
   (`hostname:appName`), which `HealthHeartbeatMonitor.start()` sets on the log
   DAO's `LogMessageDAO`. Messages logged before it starts keep the plain hostname.
@@ -541,7 +542,8 @@ at 1. The SAF receiver writes a forwarded row straight to the terminal MDAO
 |-----------|---------|---------------------|
 | `setFuid(true)` | `eventRecordDAO`, `analyticEventDAO` | FUID embeds a per-instance machine id (`UIDGenerator`), so two instances never generate the same id. |
 | Composite id including the host | `Alarm` → `ids: ['name', 'hostname']` | The same alarm name from two hosts are two distinct rows. |
-| `setGuid(true)`, or a GUID `id` factory on the model | `LogMessage` | Random GUID per row. |
+| `setGuid(true)`, or a GUID `id` factory on the model | `localInternalSessionDAO` | Random GUID per row. |
+| An AUID `id` factory on the model | `LogMessage` | Like FUID, the AUID embeds the instance's machine id. |
 
 `setSeqNo`, `setGuid` and `setFuid` are mutually exclusive on `EasyDAO`. A
 SeqNo DAO that is **not** SAF-forwarded is fine (e.g. `monitoringReportDAO` uses
