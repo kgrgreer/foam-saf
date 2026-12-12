@@ -260,13 +260,13 @@ If -1, no using timeWindow`,
       javaCode: `
         X x = getX();
         initForwarder(x);
-        reload();
         ((DAO) x.get("safConfigDAO")).listen(new AbstractSink() {
           @Override
           public void put(Object obj, Detachable sub) {
             reload();
           }
         }, null);
+        reload();
       `
     },
     // TODO: stop - cancel forwarder, restart in reload
@@ -348,6 +348,11 @@ If -1, no using timeWindow`,
         SAFSupport support = (SAFSupport) x.get("safSupport");
         SAFConfig senderConfig = support.getLocalConfig(x);
         List<String> ids = new ArrayList();
+        // No config for this instance yet: forward to no one until one is added.
+        if ( senderConfig == null ) {
+          StdoutLogger.instance().warning("SAFManager", "no local SAFConfig, forwarding to none");
+          return ids;
+        }
         ((DAO) x.get("safConfigDAO"))
           .where(
             AND(
