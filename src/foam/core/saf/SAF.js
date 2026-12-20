@@ -170,7 +170,7 @@ If -1, no using timeWindow`,
       documentation: 'helper function to create the SAF journal',
       javaType: 'SAFFileJournal',
       javaCode: `
-        SAFFileJournal journal = new SAFFileJournal.Builder(getX())
+        SAFFileJournal journal = new SAFFileJournal.Builder(getJournalX(getX()))
                                   .setFilename(getFilePrefix() + fileName)
                                   .setCreateFile(false)
                                   .setDao(new foam.dao.NullDAO())
@@ -184,6 +184,15 @@ If -1, no using timeWindow`,
         }
         return journal;
       `
+    },
+    {
+      name: 'getJournalX',
+      documentation: `SAF files exist only at runtime, so they are read through
+        FileSystemStorage. A jar build's Storage serves journals from the
+        resource jar and would not find them after a restart.`,
+      args: 'X x',
+      type: 'Context',
+      javaCode: 'return x.put(Storage.class, x.get(FileSystemStorage.class));'
     },
     {
       name: 'forward',
@@ -383,7 +392,7 @@ If -1, no using timeWindow`,
 
           for ( String filename : availableFilenames ) {
 
-            SAFFileJournal journal = new SAFFileJournal.Builder(x)
+            SAFFileJournal journal = new SAFFileJournal.Builder(getJournalX(x))
                                     .setFilename(getFilePrefix() + getSimpleFilename(filename))
                                     .setCreateFile(false)
                                     .build();
