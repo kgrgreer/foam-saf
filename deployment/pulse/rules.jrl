@@ -1,0 +1,14 @@
+p({
+  "class":"foam.core.ruler.Rule",
+  "id":"pulse-om-5-minute-forward",
+  "name":"Forward 5 minute OMs to PULSE",
+  "documentation":"Copies each 5 minute OM candlestick into pulseOm5MinuteDAO, stamped with this instance's health id, for SAF to forward to the monitor.",
+  "ruleGroup":"pulse",
+  "daoKey":"localOm5MinuteDAO",
+  "operation":3,
+  "after":true,
+  "enabled":true,
+  "saveHistory":false,
+  "action":{"class":"foam.core.saf.pulse.PulseOMRuleAction"},
+  "lifecycleState":1
+})
