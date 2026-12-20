@@ -121,10 +121,11 @@ Health status is <b>UP</b> or <b>MAINT</b>.</p>
     serve:true, so the router can reach it, and with saf and ruler both
     false. It wraps SAFBroadcastReceiverDAO over a NullDAO.</li>
   <li>Apply. SAFBroadcastReceiverDAO.put_ looks up the DAO named by the
-    entry's cSpecName, takes its innermost DAO with
-    cmd_(DAO.LAST_CMD), and calls put_ or remove_ on it according to the
+    entry's cSpecName, takes its store with
+    cmd_(SAFBroadcastDAO.SAF_STORE_CMD) (the JDAO when safPersist is set,
+    else the MDAO), and calls put_ or remove_ on it according to the
     entry's dop. This skips the rules, authorization and the
-    SAFBroadcastDAO above the MDAO, so a received entry is never
+    SAFBroadcastDAO above the store, so a received entry is never
     forwarded on again.</li>
 </ol>
 

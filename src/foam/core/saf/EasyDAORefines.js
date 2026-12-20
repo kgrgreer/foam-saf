@@ -20,6 +20,7 @@ foam.CLASS({
           return new foam.core.saf.SAFBroadcastDAO.Builder(getX())
             .setCSpec(getCSpec())
             .setSafBroadcastPredicate(getSafBroadcastPredicate())
+            .setSafPersist(getSafPersist())
             .setDelegate(delegate)
             .build();
         }
