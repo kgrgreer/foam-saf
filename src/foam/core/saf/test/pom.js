@@ -11,6 +11,7 @@ foam.POM({
     { name: "SAFBroadcastReceiverTestDAO",           flags: "js|java"},
     { name: "SAFBroadcastPredicateTest",             flags: "js|java"},
     { name: "SAFClusterTest",                        flags: "js|java"},
+    { name: "SAFPersistTest",                        flags: "js|java"},
     { name: "SAFTestObject",                         flags: "js|java"}
   ]
 });

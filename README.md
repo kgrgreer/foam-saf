@@ -125,6 +125,22 @@ never forwarded on put does not send a stray remove to the monitor.
 `true` (forwards everything) and logs a warning, so a config typo never silently
 drops data.
 
+### Journalling received rows — `safPersist`
+
+By default the receiver writes a forwarded row to the target DAO's MDAO, below
+the journal, so the receiving instance holds it in memory only and loses it on
+restart. Set `.setSafPersist(true)` on the receiving `EasyDAO` to write it to
+the journal as well; add `-J../../foam-saf/deployment/saf-persist` to turn it on
+for every `EasyDAO` (turn it off per DAO with `.setSafPersist(false)`).
+
+The receiver asks the target DAO for `SAFBroadcastDAO.SAF_STORE_CMD`;
+`SAFBroadcastDAO` answers with the `DAO.JDAO_CMD` answer when `safPersist` is
+set and the `DAO.MDAO_CMD` answer otherwise. A DAO with no journal answers
+`JDAO_CMD` with its MDAO; a partitioned DAO answers both with itself. Either way
+the write stays below the rules, authorization, sequence numbers and the SAF
+decorator, so nothing is re-forwarded. Journal lines for received rows carry the
+SAF session's user in `// Modified by`.
+
 ---
 
 ## Configuration files
@@ -375,16 +391,20 @@ applies the entry to the target DAO.
    `serve:true` (so the router can reach it) and `saf` and `ruler` both false. It
    wraps `SAFBroadcastReceiverDAO` over a `NullDAO`.
 4. **Apply.** `SAFBroadcastReceiverDAO.put_` looks up the DAO named by the
-   entry's `cSpecName`, takes its innermost DAO via `cmd_(DAO.LAST_CMD)`, and
-   calls `put_` / `remove_` on it per the entry's DOP. This **skips the rules,
-   authorization and the `SAFBroadcastDAO`** above the MDAO, so a received entry
-   is applied once and never forwarded on again.
+   entry's `cSpecName`, asks it for its store via
+   `cmd_(SAFBroadcastDAO.SAF_STORE_CMD)` (the MDAO, or the JDAO with
+   [`safPersist`](#journalling-received-rows--safpersist)), and calls `put_` /
+   `remove_` on it per the entry's DOP. This **skips the rules, authorization and
+   the `SAFBroadcastDAO`** above the store, so a received entry is applied once
+   and never forwarded on again. A DAO without the SAF decorator is asked for
+   `DAO.MDAO_CMD` instead.
 
-> `LAST_CMD` asks a delegate chain for its terminal storage DAO; a plain MDAO
-> answers with itself. A **partitioned** DAO (e.g. `eventRecordDAO`, which fans
-> rows to per-date MDAOs) has no single MDAO, so `PartitionedDAO.cmd_` answers
-> `LAST_CMD` with itself — a `put_` on it routes to the correct partition while
-> still bypassing the SAF/Ruler decorators above it.
+> `MDAO_CMD` asks a delegate chain for its in-memory store; a plain MDAO answers
+> with itself. `JDAO_CMD` asks for its journal; a `JDAO` answers with itself. A
+> **partitioned** DAO (e.g. `eventRecordDAO`, which fans rows to per-date
+> journals) has no single MDAO or JDAO, so `PartitionedDAO.cmd_` answers both
+> with itself — a `put_` on it routes to the correct partition while still
+> bypassing the SAF/Ruler decorators above it.
 
 **How the sender connects to the receiver:**
 
@@ -527,8 +547,8 @@ The monitor then groups records by this **Pulse Id** (`HealthAware.health`).
 > DAOs using SeqNo.***
 
 Why: `setSeqNo(true)` draws each id from a **per-instance counter** that starts
-at 1. The SAF receiver writes a forwarded row straight to the terminal MDAO
-(`LAST_CMD`), keeping the **sender's id verbatim** — it does not renumber. So:
+at 1. The SAF receiver writes a forwarded row straight to the store below
+`SequenceNumberDAO` (`SAF_STORE_CMD`), keeping the **sender's id verbatim** — it does not renumber. So:
 
 * Client A emits ids `1, 2, 3…` and Client B emits `1, 2, 3…`. Forwarded into
   one server DAO, B's record `1` **overwrites** A's record `1` — silent data
@@ -584,8 +604,8 @@ SAF failures are usually quiet: data just doesn't arrive. Work down this list.
    `sessionsinternal.jrl`, and an address that resolves (`hosts.jrl` or
    `/etc/hosts`). See [Port configuration](#port-configuration--read-this).
 
-4. **Receiver logs `DAO not found`.** The target DAO's innermost store could not
-   be reached via `LAST_CMD` — e.g. a partitioned DAO that does not answer it.
+4. **Receiver logs `DAO not found`.** The target DAO's store could not be
+   reached via `SAF_STORE_CMD` or `MDAO_CMD` — e.g. a DAO that answers neither.
 
 5. **Boot hangs.** Two causes, both on the log DAO:
    - SAF on a log DAO that writes a file journal. A log written while SAF builds

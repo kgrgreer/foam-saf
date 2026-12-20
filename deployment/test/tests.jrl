@@ -8,3 +8,8 @@ p({
   id: "SAFBroadcastPredicateTest",
   testSuite: "saf"
 })
+p({
+  class: "foam.core.saf.test.SAFPersistTest",
+  id: "SAFPersistTest",
+  testSuite: "saf"
+})

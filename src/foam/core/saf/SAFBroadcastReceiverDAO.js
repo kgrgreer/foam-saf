@@ -32,8 +32,10 @@ foam.CLASS({
         StdoutLogger.instance().warning("SAFBroadcastReceiverDAO,CSpec not found", entry.getCSpecName());
         return obj;
       }
-      DAO mdao = (DAO) dao.cmd_(x, foam.dao.DAO.LAST_CMD);
-      if ( mdao == null ) {
+      // A DAO without the SAF decorator does not answer SAF_STORE_CMD.
+      DAO store = (DAO) dao.cmd_(x, SAFBroadcastDAO.SAF_STORE_CMD);
+      if ( store == null ) store = (DAO) dao.cmd_(x, DAO.MDAO_CMD);
+      if ( store == null ) {
         StdoutLogger.instance().error("SAFBroadcastReceiverDAO,DAO not found", entry.getCSpecName());
         // Alarm? - this may cause a feedback loop.
         return obj;
@@ -42,9 +44,9 @@ foam.CLASS({
         FObject nu = entry.getObject();
         if ( support.getVerbose() ) StdoutLogger.instance().debug("SAFBroadcastReceiverDAO,receive",entry.getCSpecName(), entry.getDop(), nu);
         if ( DOP.PUT == entry.getDop() ) {
-          nu = mdao.put_(x, nu);
+          nu = store.put_(x, nu);
         } else if ( DOP.REMOVE == entry.getDop() ) {
-          nu = mdao.remove_(x, nu);
+          nu = store.remove_(x, nu);
         } else {
           throw new UnsupportedOperationException(entry.getDop().toString());
         }

@@ -41,6 +41,15 @@ NOTE: This is incompatible with DAOs using SeqNo.`,
     'java.util.List'
   ],
 
+  constants: [
+    {
+      name: 'SAF_STORE_CMD',
+      documentation: 'Asks for the DAO a received row is written to: the JDAO_CMD answer when safPersist is set, else the MDAO_CMD answer.',
+      type: 'String',
+      value: 'SAF_STORE_CMD'
+    }
+  ],
+
   properties: [
     {
       name: 'cSpec',
@@ -59,6 +68,10 @@ NOTE: This is incompatible with DAOs using SeqNo.`,
       // javaExtras). Example: "severity == foam.log.LogLevel.WARN".
       name: 'safBroadcastPredicate',
       class: 'String'
+    },
+    {
+      name: 'safPersist',
+      class: 'Boolean'
     }
   ],
 
@@ -72,6 +85,15 @@ NOTE: This is incompatible with DAOs using SeqNo.`,
   `,
 
   methods: [
+    {
+      name: 'cmd_',
+      javaCode: `
+      if ( SAF_STORE_CMD.equals(obj) ) {
+        return getDelegate().cmd_(x, getSafPersist() ? DAO.JDAO_CMD : DAO.MDAO_CMD);
+      }
+      return getDelegate().cmd_(x, obj);
+      `
+    },
     {
       name: 'put_',
       javaCode: `
