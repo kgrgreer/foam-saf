@@ -64,6 +64,16 @@ installs a `SAFBroadcastDAO` above the MDAO. The flow of a single `put`:
 5. The forwarder polls the queue and sends the entry to the destination,
    **retrying until it succeeds**. "Success" means the destination did not throw.
 
+> [!WARNING]
+> **Reading a SAF queue file can drop its unsent entries.** Each queue file
+> (`../saf/<destination>.<n>`) keeps how far it has been sent in the file's
+> last-access time (`SAFFileJournal.fileOffset`). Opening the file for reading
+> updates that time, whether by `cat`, `grep`, a backup or a virus scan. On the next
+> start SAF finds an offset past the end of the file, logs `SAF file error ...
+> A-time of file ... is greater than its filesize`, and skips the entries still in
+> it. Keep the SAF folder out of backups and virus scans, and do not open its files
+> on a live system.
+
 Key classes:
 
 | Class | Role |
